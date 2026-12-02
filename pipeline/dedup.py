@@ -1,4 +1,4 @@
-"""Etapa 3: deduplicacion y agrupacion por causa raiz.
+"""Etapa 4: deduplicacion y agrupacion por causa raiz.
 
 - Clave OS:   CVE + paquete + distro + version  (mismo paquete vulnerable en distintos activos)
 - Clave code: CVE/CWE + paquete/ubicacion + version + repo
@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from . import config as C
 from .models import Finding
 
 
@@ -56,9 +57,9 @@ class Group:
     @property
     def environment(self):
         envs = [f.environment for f in self.findings if f.environment]
-        if "production" in envs:
-            return "production"
-        return envs[0] if envs else None
+        if not envs:
+            return None
+        return max(envs, key=lambda e: C.ENVIRONMENT.get(e, C.ENVIRONMENT[None]))
 
     @property
     def reachable(self) -> bool:
@@ -74,7 +75,10 @@ class Group:
         if not vals:
             return None
         # Si alguna instancia sin dato es un servicio vivo detectado por host-scanner, hay superficie viva
-        return max(vals)
+        max_val = max(vals)
+        if max_val == 0 and any(f.running_tasks is None for f in self.findings):
+            return None
+        return max_val
 
     @property
     def images_affected(self):

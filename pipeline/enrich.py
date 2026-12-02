@@ -1,4 +1,4 @@
-"""Etapa 4: enriquecimiento con CMDB (dueno, entorno, exposicion) y threat intel (EPSS/KEV).
+"""Etapa 3: enriquecimiento con CMDB (dueno, entorno, exposicion) y threat intel (EPSS/KEV).
 
 Regla: si un dato de contexto falta en el escaner y en la CMDB, se asume el PEOR CASO
 y se marca `needs_enrichment` para que el dueno complete el inventario.
@@ -87,9 +87,9 @@ def enrich(f: Finding, ctx: Context) -> Finding:
 
     # Presencia en runtime: devDependency + build que excluye devDeps => build-only
     if f.scope == "devDependency":
-        f.runtime_presence = "build-only"
         f.add_evidence("package.scope", "devDependency", "scanner")
         if cmdb.get("buildExcludesDevDependencies"):
+            f.runtime_presence = "build-only"
             f.add_evidence("buildExcludesDevDependencies", True, "cmdb")
         else:
             f.flag("verify_devdep_not_in_runtime_artifact")

@@ -22,7 +22,7 @@ python main.py --llm off          # sin IA: mismas decisiones (la IA no es punto
 python main.py --gate             # modo CI estricto: exit 2 si hay P1/P2 accionables
 python main.py --gate --baseline output/report.json  # modo CI diferencial: solo bloquea P1/P2 nuevos o agravados
 python main.py --verify-audit     # verifica la integridad del log (cadena de hashes)
-python -m unittest discover -s tests -v   # 24 tests
+python -m unittest discover -s tests -v   # 31 tests
 ```
 Salidas en `output/`: `report.md`, `report.json`, `actions/` (PRs y tickets generados en dry-run) y `audit.jsonl`.
 
@@ -50,7 +50,7 @@ pipeline/
   config.py              pesos, umbrales, SLA (calibrables)
 prompts/system_prompt.md system prompt del agente Gemini
 data/                    6 ejemplos, casos propios, CMDB y threat intel simulados
-tests/                   21 tests (injection, guardrails, prioridades, auditoría)
+tests/                   31 tests (injection, guardrails, fail-safe, prioridades, auditoría)
 .github/workflows/       ejemplo de gate en CI
 ```
 

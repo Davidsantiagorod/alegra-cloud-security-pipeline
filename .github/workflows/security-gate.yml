@@ -15,9 +15,22 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - name: Tests del pipeline
-        run: python -m unittest discover -s tests
-      - name: Triage + gate (falla si hay P1/P2 accionables)
-        run: python main.py --gate --llm off
+        run: python -m unittest discover -s tests -v
+      - name: Triage + verificacion de auditoria
+        run: |
+          python main.py --llm off
+          python main.py --verify-audit
+      - name: Gate estricto (verifica exit 2 ante P1/P2 de muestra) y gate diferencial
+        run: |
+          set +e
+          python main.py --gate --llm off
+          rc=$?
+          set -e
+          if [ "$rc" -ne 2 ]; then
+            echo "Se esperaba exit code 2 del gate estricto, se obtuvo $rc"
+            exit 1
+          fi
+          python main.py --gate --llm off --baseline output/report.json
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: triage-report, path: output/ }

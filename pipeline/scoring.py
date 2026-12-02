@@ -76,7 +76,8 @@ def apply_floors(g: Group, prio: str) -> tuple[str, list[str]]:
     """Reglas duras: SOLO pueden subir la prioridad."""
     notes = []
     live = g.running_tasks != 0
-    if ((g.kev or g.exploit_public) and g.environment == "production" and g.internet_facing is True
+    if ((g.kev or g.exploit_public) and g.environment in ("production", None)
+            and g.internet_facing in (True, None)
             and g.runtime_presence == "runtime" and live):
         new = stricter(prio, "P1")
         if new != prio:

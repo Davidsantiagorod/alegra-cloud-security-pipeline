@@ -23,7 +23,7 @@ def _validate(raw: dict) -> None:
     if raw["category"] not in VALID_CATEGORIES:
         raise IngestError(f"{raw['id']}: category invalida '{raw['category']}'")
     cvss = raw["cvss"]
-    if not isinstance(cvss, (int, float)) or not 0 <= cvss <= 10:
+    if isinstance(cvss, bool) or not isinstance(cvss, (int, float)) or not 0 <= cvss <= 10:
         raise IngestError(f"{raw['id']}: cvss fuera de rango")
 
 

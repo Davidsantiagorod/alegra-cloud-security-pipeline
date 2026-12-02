@@ -6,9 +6,15 @@ minimo privilegio (puede abrir PRs y tickets; NO puede hacer merge en ramas prot
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from .models import Decision
+
+
+def _safe_filename(name: str) -> str:
+    safe = re.sub(r"[^A-Za-z0-9._+-]+", "_", str(name)).replace("..", "_").strip("._")
+    return safe or "finding"
 
 
 def write_action_artifacts(decisions: list[Decision], out_dir: Path) -> None:
@@ -19,7 +25,7 @@ def write_action_artifacts(decisions: list[Decision], out_dir: Path) -> None:
         for i, a in enumerate(d.actions, 1):
             if a.type not in ("open_pr", "open_ticket", "alert_appsec", "close_not_applicable", "retire_image"):
                 continue
-            path = base / f"{d.group_id}__{i:02d}_{a.type}.md"
+            path = base / f"{_safe_filename(d.group_id)}__{i:02d}_{a.type}.md"
             title = llm.get("pr_title") if a.type == "open_pr" and llm.get("pr_title") else \
                 f"[{d.priority}] {d.title}"
             body = [f"# {title}", "",
@@ -31,11 +37,13 @@ def write_action_artifacts(decisions: list[Decision], out_dir: Path) -> None:
                     "", "## Por que", *[f"- {r}" for r in d.rationale]]
             if llm.get("summary"):
                 body += ["", "## Resumen (IA, validado por guardrails)", llm["summary"]]
+            if a.type == "open_pr" and llm.get("pr_body"):
+                body += ["", "## Propuesta de PR (IA, validada por guardrails)", llm["pr_body"]]
             if d.flags:
                 body += ["", "## Flags", *[f"- `{x}`" for x in d.flags]]
             body += ["", "> Generado por vuln-pipeline (dry-run). El cierre solo ocurre tras re-escaneo limpio."]
             path.write_text("\n".join(body), encoding="utf-8")
-            a.artifact = str(path.relative_to(Path(out_dir)))
+            a.artifact = path.relative_to(Path(out_dir)).as_posix()
 
 
 def _actions_short(d: Decision) -> str:

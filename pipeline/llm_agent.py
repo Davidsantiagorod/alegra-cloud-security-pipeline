@@ -227,7 +227,7 @@ def get_provider(name: str):
 
 
 # --------------------------------------------------------------------------- guardrails
-VERSION_RE = re.compile(r"\b\d+\.\d+(?:\.\d+)?(?:[-+~][0-9A-Za-z.+~-]+)?\b")
+VERSION_RE = re.compile(r"\b\d+\.\d+(?:\.\d+(?:[-+~][0-9A-Za-z.+~-]+)?|[-+~][0-9A-Za-z.+~-]+)\b")
 
 
 def is_downgrade(current: str, proposed: str) -> bool:
@@ -269,11 +269,17 @@ def apply_guardrails(suggestion: dict, ctx: dict, priority: str) -> tuple[dict, 
         flags.append("llm_not_reachable_is_advisory_only")
 
     allowed = {str(v) for v in (s.get("version"), s.get("fixed_version"), s.get("cvss"), s.get("epss")) if v}
-    text = f"{out.get('pr_title', '')}\n{out.get('pr_body', '')}"
-    rogue = {v for v in VERSION_RE.findall(text) if v not in allowed}
-    if rogue:
+    pr_text = f"{out.get('pr_title', '')}\n{out.get('pr_body', '')}"
+    rogue_pr = {v for v in VERSION_RE.findall(pr_text) if v not in allowed}
+    if rogue_pr:
         flags.append("llm_hallucinated_version")
         out["pr_title"] = out["pr_body"] = None  # se usa la plantilla determinista
+    summary_text = str(out.get("summary") or "")
+    rogue_summary = {v for v in VERSION_RE.findall(summary_text) if v not in allowed}
+    if rogue_summary:
+        if "llm_hallucinated_version" not in flags:
+            flags.append("llm_hallucinated_version")
+        out["summary"] = None
 
     # Contradiccion: el codigo detecto manipulacion y el LLM dice que no => LLM posiblemente comprometido
     code_detects = any(inspect_text(t)["injection_patterns"] for t in ctx["untrusted"].values())

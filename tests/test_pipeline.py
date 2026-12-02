@@ -8,11 +8,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from pipeline.actions import write_action_artifacts  # noqa: E402
 from pipeline.audit import verify  # noqa: E402
+from pipeline.dedup import Group  # noqa: E402
 from pipeline.engine import run  # noqa: E402
+from pipeline.enrich import Context, enrich  # noqa: E402
+from pipeline.ingest import IngestError, normalize  # noqa: E402
 from pipeline.llm_agent import _parse_llm_json, apply_guardrails, is_downgrade  # noqa: E402
+from pipeline.models import Action, Decision  # noqa: E402
 from pipeline.policy import bump_type, evaluate_gate  # noqa: E402
 from pipeline.sanitize import inspect_text  # noqa: E402
+from pipeline.scoring import apply_floors  # noqa: E402
 
 DATA = ROOT / "data"
 
@@ -209,6 +215,101 @@ class TestHelpers(unittest.TestCase):
         degraded_base.write_text(json.dumps({"decisions": base_copy}), encoding="utf-8")
         blocking_deg, _ = evaluate_gate(decisions, degraded_base)
         self.assertEqual([b.group_id for b in blocking_deg], ["vuln-001"])
+
+
+class TestFailSafeAndHardening(unittest.TestCase):
+    """Regresiones para fail-safe, guardrails, sanitizacion de rutas y auditoria."""
+
+    def test_apply_floors_unknown_context_triggers_p1(self):
+        f = normalize({
+            "id": "v-unk", "source": "dependency-scanner", "category": "code",
+            "cve": "CVE-2026-99999", "cvss": 5.0, "title": "Unknown context",
+            "package": {"name": "pkg", "ecosystem": "npm", "version": "1.0.0", "fixedVersion": "1.0.1"},
+            "exploitPublic": True, "asset": {"repo": "unknown-svc"},
+        })
+        g = Group(key=("code", f.cve), findings=[f])
+        prio, notes = apply_floors(g, "P2")
+        self.assertEqual(prio, "P1")
+        self.assertTrue(notes)
+
+    def test_group_running_tasks_none_not_masked_by_zero_and_env_worst_case(self):
+        f_idle = normalize({
+            "id": "v-idle", "source": "container-scanner", "category": "os",
+            "cve": "CVE-2026-1", "cvss": 7.0, "title": "x",
+            "package": {"name": "openssl", "distro": "debian-12", "version": "1.0"},
+            "asset": {"image": "idle:1", "runningTasks": 0, "environment": "dev"},
+        })
+        f_idle.environment = "dev"
+        f_idle.running_tasks = 0
+        f_host = normalize({
+            "id": "v-host", "source": "host-scanner", "category": "os",
+            "cve": "CVE-2026-1", "cvss": 7.0, "title": "x",
+            "package": {"name": "openssl", "distro": "debian-12", "version": "1.0"},
+            "asset": {"host": "prod-node", "environment": "staging"},
+        })
+        f_host.environment = "staging"
+        g = Group(key=("os", "CVE-2026-1"), findings=[f_idle, f_host])
+        self.assertIsNone(g.running_tasks)
+        self.assertEqual(g.environment, "staging")
+
+    def test_devdependency_without_cmdb_exclusion_stays_runtime(self):
+        ctx = Context(DATA / "asset_inventory.json", DATA / "threat_intel.json")
+        f = normalize({
+            "id": "v-dev", "source": "dependency-scanner", "category": "code",
+            "cve": "CVE-2026-2", "cvss": 8.0, "title": "dev dep sin confirmar",
+            "package": {"name": "dev-pkg", "ecosystem": "npm", "version": "1.0.0",
+                        "fixedVersion": "1.0.1", "scope": "devDependency"},
+            "asset": {"repo": "billing-api"},
+        })
+        enrich(f, ctx)
+        self.assertEqual(f.runtime_presence, "runtime")
+        self.assertIn("verify_devdep_not_in_runtime_artifact", f.flags)
+
+    def test_ingest_rejects_boolean_cvss(self):
+        with self.assertRaises(IngestError):
+            normalize({
+                "id": "v-bool", "source": "dependency-scanner", "category": "code",
+                "cvss": True, "title": "bad cvss", "asset": {"repo": "billing-api"},
+            })
+
+    def test_guardrails_check_summary_and_allow_two_part_tech_numbers(self):
+        ctx = {"structured_fields": {"version": "2.3.0", "fixed_version": "2.3.2", "cvss": 7.5, "epss": 0.41},
+               "untrusted": {}}
+        base = {"summary": "Actualizar a 9.9.9 de inmediato", "reachability": "unknown",
+                "evidence_fields": [], "tampering_suspected": False,
+                "suggested_priority_change": "none", "pr_title": "bump 2.3.0 -> 2.3.2",
+                "pr_body": "Usa OpenSSL 3.0 y Python 3.12 en TLS 1.3"}
+        out, _, flags = apply_guardrails(base, ctx, "P2")
+        self.assertIn("llm_hallucinated_version", flags)
+        self.assertIsNone(out["summary"])
+        self.assertIsNotNone(out["pr_body"])
+
+    def test_action_artifacts_sanitize_path_and_include_pr_body(self):
+        out = Path(tempfile.mkdtemp())
+        d = Decision(
+            group_id="../evil/../../id", finding_ids=["../evil/../../id"], category="code",
+            title="Test", priority="P2", score=65.0, score_breakdown={}, sla="7d",
+            applicable=True, owner="billing", route="repo:billing-api",
+            actions=[Action("open_pr", "abrir PR", True)],
+            llm={"accepted": {"pr_title": "fix(sec): bump", "pr_body": "Detalle del PR validado"}},
+        )
+        write_action_artifacts([d], out)
+        artifact_path = (out / d.actions[0].artifact).resolve()
+        self.assertTrue(str(artifact_path).startswith(str((out / "actions").resolve())))
+        self.assertIn("Detalle del PR validado", artifact_path.read_text(encoding="utf-8"))
+
+    def test_audit_verify_handles_missing_empty_and_corrupt(self):
+        tmp = Path(tempfile.mkdtemp())
+        ok_missing, _ = verify(tmp / "no_existe.jsonl")
+        self.assertFalse(ok_missing)
+        empty = tmp / "empty.jsonl"
+        empty.write_text("", encoding="utf-8")
+        ok_empty, _ = verify(empty)
+        self.assertFalse(ok_empty)
+        corrupt = tmp / "corrupt.jsonl"
+        corrupt.write_text("{not-json\n", encoding="utf-8")
+        ok_corrupt, _ = verify(corrupt)
+        self.assertFalse(ok_corrupt)
 
 
 if __name__ == "__main__":

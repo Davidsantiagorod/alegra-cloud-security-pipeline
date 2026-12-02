@@ -118,8 +118,8 @@ def plan(g: Group, priority: str, applicable: bool, na_reasons: list[str]) -> li
         acts.append(Action("rollout", f"Rollout escalonado (canary -> resto) de {g.root_cause} y rebuild de "
                            f"~{g.images_affected or '?'} imagenes hijas", False,
                            ["DevOps/Platform"] + (["AppSec"] if priority == "P1" else [])))
-        acts.append(Action("open_ticket", "Un ticket de plataforma (no " + str(len(g.findings) +
-                           (g.images_affected or 0)) + " tickets); instancias enlazadas", True))
+        acts.append(Action("open_ticket", "Un ticket de plataforma (no " + str(max(g.images_affected or 0,
+                           len(g.findings))) + " tickets); instancias enlazadas", True))
 
     # ---------- SO: hosts / kernel ----------
     elif f.asset.get("host"):
