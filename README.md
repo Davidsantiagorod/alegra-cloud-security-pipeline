@@ -54,9 +54,4 @@ tests/                   31 tests (injection, guardrails, fail-safe, prioridades
 .github/workflows/       ejemplo de gate en CI
 ```
 
-## Demo  (5 min)
-1. **(30 s)** La idea: motor determinista + IA acotada + humano en lo irreversible.
-2. **(90 s)** `python main.py`: tabla con prioridades, acciones y qué requiere humano (`*`).
-3. **(90 s)** **vuln-003**: el advisory intenta engañar a la IA. Luego `--llm compromised`: aunque el modelo obedezca, los guardrails lo rechazan.
-4. **(60 s)** 004+005 colapsan en 1 ticket de plataforma; 006 se propone retirar (con la advertencia de jobs batch).
-5. **(30 s)** `--gate` (prevención) y los tests.
+
