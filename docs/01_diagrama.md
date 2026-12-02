@@ -2,7 +2,7 @@
 
 ![Diagrama de arquitectura del pipeline](01_diagrama.png)
 
-> Formatos listos para entrega: [PNG alta resolución](01_diagrama.png) · [SVG vectorial](01_diagrama.svg) · Fuente editable Mermaid abajo.
+> Formatos listos para entrega: [PNG alta resolución](01_diagrama.png) · [SVG vectorial](01_diagrama.svg) 
 
 ```mermaid
 flowchart TD
